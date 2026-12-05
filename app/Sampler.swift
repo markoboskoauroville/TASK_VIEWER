@@ -148,7 +148,7 @@ final class Sampler {
         let exe = path.map { ($0 as NSString).lastPathComponent } ?? comm
         let low = exe.lowercased()
         // Claude Code: the session's own name
-        if comm == "claude" || low == "claude" {
+        if low == "claude" || (path ?? "").contains("/claude/versions/") {
             var name = "Claude Code"
             let f = "\(home)/.claude/sessions/\(pid).json"
             if let d = FileManager.default.contents(atPath: f),

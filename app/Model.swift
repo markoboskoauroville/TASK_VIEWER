@@ -65,7 +65,7 @@ final class Model: ObservableObject {
         // not let an ordinary app read one by one. Shown as one line, so the lines add up to the total.
         var entries = s.entries
         let rest = s.totalMachine * Double(s.ncpu) - entries.reduce(0.0) { $0 + $1.cores }
-        entries.append(Entry(key: "~rest", name: "System and other users (cannot be read one by one)", appPath: nil, cores: max(0, rest), rss: 0, procs: 0))
+        entries.append(Entry(key: "~rest", name: "System and other users", appPath: nil, cores: max(0, rest), rss: 0, procs: 0))
         var seen = Set<String>()
         for e in entries {
             seen.insert(e.key)

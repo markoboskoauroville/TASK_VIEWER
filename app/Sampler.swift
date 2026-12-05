@@ -27,8 +27,11 @@ final class Sampler {
         let wall = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
         let dt = prevWall == 0 ? 0 : Double(wall - prevWall) / 1e9
         var nowNs: [Int32: UInt64] = [:]
+        nowNs.reserveCapacity(prevNs.count + 64)
         var groups: [String: Entry] = [:]
+        groups.reserveCapacity(256)
         var live = Set<PidKey>()
+        live.reserveCapacity(idents.count + 64)
         tickNo += 1
         for p in allProcs() {
             let pid = p.kp_proc.p_pid

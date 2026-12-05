@@ -138,11 +138,17 @@ final class Model: ObservableObject {
 
     /// The resource dispatcher (`dispatch`, repo DISPATCH_PRIVATE) writes ~/.mantra/dispatch/state.json: "mode" (record / normal / auto ...)
     /// and "mode_by". Read only, one small file, every 10 s. No file: nothing shown.
+    private static var modeStamp: Date? = nil
+    private static var modeCache: String? = nil
     static func readMode() -> String? {
-        guard let d = FileManager.default.contents(atPath: NSHomeDirectory() + "/.mantra/dispatch/state.json"),
+        let path = NSHomeDirectory() + "/.mantra/dispatch/state.json"
+        let stamp = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+        if stamp != nil && stamp == modeStamp { return modeCache }      // unchanged: not read again
+        modeStamp = stamp
+        guard let d = FileManager.default.contents(atPath: path),
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-              let m = j["mode"] as? String, !m.isEmpty else { return nil }
-        if let by = j["mode_by"] as? String, !by.isEmpty { return "\(m), set by \(by)" }
-        return m
+              let m = j["mode"] as? String, !m.isEmpty else { modeCache = nil; return nil }
+        if let by = j["mode_by"] as? String, !by.isEmpty { modeCache = "\(m), set by \(by)" } else { modeCache = m }
+        return modeCache
     }
 }

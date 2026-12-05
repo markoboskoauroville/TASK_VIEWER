@@ -4,7 +4,7 @@
 import AppKit
 import SwiftUI
 
-let VERSION = 6
+let VERSION = 7
 let APP_NAME = "Task Viewer (Mantra)"
 
 @main

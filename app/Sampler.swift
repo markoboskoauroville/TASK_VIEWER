@@ -6,6 +6,7 @@ import Foundation
 import Darwin
 import AppKit
 
+struct PidKey: Hashable { var pid: Int32; var start: Int }
 struct Ident { var key: String; var name: String; var appPath: String? }
 struct Entry { var key: String; var name: String; var appPath: String?; var cores: Double; var rss: UInt64; var procs: Int }
 struct Sample { var entries: [Entry]; var totalMachine: Double; var ncpu: Int }
@@ -13,7 +14,8 @@ struct Sample { var entries: [Entry]; var totalMachine: Double; var ncpu: Int }
 final class Sampler {
     private var prevNs: [Int32: UInt64] = [:]
     private var prevWall: UInt64 = 0
-    private var idents: [String: Ident] = [:]       // "pid.start" -> who
+    private var idents: [PidKey: Ident] = [:]       // (pid, start time) -> who, asked once per process
+    private var tickNo = 0
     private var prevTicks: [UInt32] = []
     private var timebase = mach_timebase_info_data_t(numer: 1, denom: 1)
     private var bundleNames: [String: String] = [:]
@@ -26,12 +28,13 @@ final class Sampler {
         let dt = prevWall == 0 ? 0 : Double(wall - prevWall) / 1e9
         var nowNs: [Int32: UInt64] = [:]
         var groups: [String: Entry] = [:]
-        var live = Set<String>()
+        var live = Set<PidKey>()
+        tickNo += 1
         for p in allProcs() {
             let pid = p.kp_proc.p_pid
             if pid < 0 { continue }
             let start = Int(p.kp_proc.p_starttime.tv_sec)
-            let ck = "\(pid).\(start)"
+            let ck = PidKey(pid: pid, start: start)
             live.insert(ck)
             var cores = 0.0
             var rss: UInt64 = 0
@@ -46,14 +49,14 @@ final class Sampler {
                 rss = ti.pti_resident_size
             }
             var id: Ident
-            if let c = idents[ck], !c.key.hasPrefix("claude:") { id = c } else {
+            if let c = idents[ck], !(c.key.hasPrefix("claude:") && tickNo % 5 == 0) { id = c } else {
                 id = identify(pid: pid, comm: comm(p))      // a Claude session's name can change: asked every time
                 idents[ck] = id
             }
             if var e = groups[id.key] { e.cores += cores; e.rss += rss; e.procs += 1; groups[id.key] = e }
             else { groups[id.key] = Entry(key: id.key, name: id.name, appPath: id.appPath, cores: cores, rss: rss, procs: 1) }
         }
-        idents = idents.filter { live.contains($0.key) }
+        if tickNo % 10 == 0 { idents = idents.filter { live.contains($0.key) } }
         prevNs = nowNs
         prevWall = wall
         let (tot, n) = machineTotal()

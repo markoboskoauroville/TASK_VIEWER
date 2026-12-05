@@ -59,10 +59,20 @@ final class Model: ObservableObject {
 
     func icon(_ path: String) -> NSImage {
         if let i = icons[path] { return i }
-        let i = NSWorkspace.shared.icon(forFile: path)
-        i.size = NSSize(width: 22, height: 22)
-        icons[path] = i
-        return i
+        // drawn once into a fixed 44 x 44 pixel picture: SwiftUI then only blits it, it never re-renders the app icon
+        let src = NSWorkspace.shared.icon(forFile: path)
+        let out = NSImage(size: NSSize(width: 22, height: 22))
+        if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 44, pixelsHigh: 44, bitsPerSample: 8, samplesPerPixel: 4,
+                                      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+            rep.size = NSSize(width: 22, height: 22)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            src.draw(in: NSRect(x: 0, y: 0, width: 22, height: 22), from: .zero, operation: .sourceOver, fraction: 1)
+            NSGraphicsContext.restoreGraphicsState()
+            out.addRepresentation(rep)
+        } else { return src }
+        icons[path] = out
+        return out
     }
 
     private func merge(_ s: Sample, mode: String?) {

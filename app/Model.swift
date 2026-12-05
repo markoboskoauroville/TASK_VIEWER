@@ -61,8 +61,13 @@ final class Model: ObservableObject {
 
     private func merge(_ s: Sample, mode: String?) {
         let a = 0.4
+        // the part of the total that no line explains: system processes of other users (WindowServer ...) that macOS does
+        // not let an ordinary app read one by one. Shown as one line, so the lines add up to the total.
+        var entries = s.entries
+        let rest = s.totalMachine * Double(s.ncpu) - entries.reduce(0.0) { $0 + $1.cores }
+        entries.append(Entry(key: "~rest", name: "System and other users (cannot be read one by one)", appPath: nil, cores: max(0, rest), rss: 0, procs: 0))
         var seen = Set<String>()
-        for e in s.entries {
+        for e in entries {
             seen.insert(e.key)
             smooth[e.key] = (smooth[e.key].map { $0 * (1 - a) + e.cores * a }) ?? e.cores
             info[e.key] = e
@@ -98,17 +103,9 @@ final class Model: ObservableObject {
                 i += 1
             }
         }
-        // the part of the total that no line explains (short-lived processes, the kernel) is shown, so the lines add up
-        var out: [Row] = order.prefix(80).compactMap { k in
+        let out: [Row] = order.prefix(80).compactMap { k in
             guard let e = info[k] else { return nil }
             return Row(id: k, name: e.name, appPath: e.appPath, cores: smooth[k] ?? 0, rss: e.rss, procs: e.procs)
-        }
-        let n = Double(s.ncpu)
-        let shown = out.reduce(0.0) { $0 + $1.cores }
-        let rest = (smoothTotal ?? 0) * n - smooth.values.reduce(0, +)
-        _ = shown
-        if rest / n >= 1.0 {
-            out.append(Row(id: "~rest", name: "Everything else (short-lived and system)", appPath: nil, cores: rest, rss: 0, procs: 0))
         }
         rows = out
         total = smoothTotal ?? 0

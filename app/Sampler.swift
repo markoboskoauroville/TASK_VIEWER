@@ -1,6 +1,6 @@
 // Sampler.swift: what runs and how much processor each uses. libproc and the kernel tables only: no ps, no top.
 // Per process: proc_pidinfo total CPU time, differenced between two samples (exact). Processes of other users cannot be
-// read that way (WindowServer, coreaudiod ...): for those the kernel's own decayed estimate (what ps shows) is used.
+// read that way (WindowServer, coreaudiod ...): for those nothing can be read, they are summed in one line.
 // Total: host_processor_info, all cores. Everything is "percent of ONE core" here; the window divides by the core count.
 import Foundation
 import Darwin
@@ -44,8 +44,6 @@ final class Sampler {
                 nowNs[pid] = ns
                 if dt > 0, let was = prevNs[pid], ns >= was { cores = Double(ns - was) / (dt * 1e9) * 100 }
                 rss = ti.pti_resident_size
-            } else {
-                cores = Double(p.kp_proc.p_pctcpu) / 2048.0 * 100
             }
             var id: Ident
             if let c = idents[ck], !c.key.hasPrefix("claude:") { id = c } else {
@@ -150,7 +148,7 @@ final class Sampler {
         let exe = path.map { ($0 as NSString).lastPathComponent } ?? comm
         let low = exe.lowercased()
         // Claude Code: the session's own name
-        if low == "claude" {
+        if comm == "claude" || low == "claude" {
             var name = "Claude Code"
             let f = "\(home)/.claude/sessions/\(pid).json"
             if let d = FileManager.default.contents(atPath: f),

@@ -4,7 +4,7 @@
 import AppKit
 import SwiftUI
 
-let VERSION = 3
+let VERSION = 4
 let APP_NAME = "Task Viewer (Mantra)"
 
 @main
@@ -37,9 +37,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         w.standardWindowButton(.closeButton)?.isHidden = true
         w.standardWindowButton(.miniaturizeButton)?.isHidden = true
         w.standardWindowButton(.zoomButton)?.isHidden = true
-        w.contentView = NSHostingView(rootView: ViewerView(model: model))
+        let host = NSHostingView(rootView: ViewerView(model: model))
+        host.sizingOptions = []          // the window keeps its size; the list scrolls
+        w.contentView = host
         w.delegate = self
-        w.center()
+        if !w.setFrameUsingName("TaskViewerMain") {
+            // first start: small, in the upper right corner of the last (external) screen
+            let v = (NSScreen.screens.last ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
+            w.setFrame(NSRect(x: v.maxX - 460 - 12, y: v.maxY - 560 - 12, width: 460, height: 560), display: false)
+        }
         w.setFrameAutosaveName("TaskViewerMain")
         window = w
         w.orderFrontRegardless()

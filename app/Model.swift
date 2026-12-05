@@ -4,7 +4,7 @@ import Foundation
 import AppKit
 import SwiftUI
 
-struct Row: Identifiable {
+struct Row: Identifiable, Equatable {
     var id: String
     var name: String
     var appPath: String?
@@ -27,6 +27,10 @@ final class Model: ObservableObject {
     private var order: [String] = []
     private var smoothTotal: Double? = nil
     private var icons: [String: NSImage] = [:]
+    private var openApps = Set<String>()   // open applications, asked of LaunchServices only every 10 s (it is an XPC call per app)
+    private var tick = 0
+    private var n = 0
+    private var lastMode: String? = nil
 
     func setActive(_ on: Bool) {
         if on { start() } else { stop() }
@@ -39,7 +43,9 @@ final class Model: ObservableObject {
         t.setEventHandler { [weak self] in
             guard let self = self else { return }
             let s = self.sampler.sample()
-            let mode = Model.readMode()
+            self.n += 1
+            if self.n % 5 == 1 { self.lastMode = Model.readMode() }
+            let mode = self.lastMode
             DispatchQueue.main.async { self.merge(s, mode: mode) }
         }
         timer = t
@@ -78,10 +84,14 @@ final class Model: ObservableObject {
         }
         smoothTotal = (smoothTotal.map { $0 * (1 - a) + s.totalMachine * a }) ?? s.totalMachine
         // which lines show: something is using the processor, or it is an application that is open
-        var openApps = Set<String>()
-        for r in NSWorkspace.shared.runningApplications where r.activationPolicy == .regular {
-            if let p = r.bundleURL?.path { openApps.insert(p) }
+        if tick % 5 == 0 {
+            var apps = Set<String>()
+            for r in NSWorkspace.shared.runningApplications where r.activationPolicy == .regular {
+                if let p = r.bundleURL?.path { apps.insert(p) }
+            }
+            openApps = apps
         }
+        tick += 1
         let visible = smooth.keys.filter { k in
             (smooth[k] ?? 0) >= 0.1 || (info[k]?.appPath.map { openApps.contains($0) } ?? false)
         }
@@ -107,26 +117,22 @@ final class Model: ObservableObject {
             guard let e = info[k] else { return nil }
             return Row(id: k, name: e.name, appPath: e.appPath, cores: smooth[k] ?? 0, rss: e.rss, procs: e.procs)
         }
-        rows = out
-        total = smoothTotal ?? 0
-        ncpu = s.ncpu
-        self.mode = mode
+        // publish only what the eye can see change: the shown numbers, not the raw ones
+        func shown(_ r: Row) -> Row { var c = r; c.cores = (r.cores * 10).rounded() / 10; c.rss = r.rss / 1_048_576; return c }
+        if out.map(shown) != rows.map(shown) { rows = out }
+        let t = (( smoothTotal ?? 0)).rounded()
+        if t != total { total = t }
+        if ncpu != s.ncpu { ncpu = s.ncpu }
+        if self.mode != mode { self.mode = mode }
     }
 
-    /// The resource dispatcher (record / render / normal) is built elsewhere; if it writes a state file under ~/.mantra,
-    /// show it, read only. No file: nothing shown.
+    /// The resource dispatcher (`dispatch`, repo DISPATCH_PRIVATE) writes ~/.mantra/dispatch/state.json: "mode" (record / normal / auto ...)
+    /// and "mode_by". Read only, one small file, every 10 s. No file: nothing shown.
     static func readMode() -> String? {
-        let dir = NSHomeDirectory() + "/.mantra"
-        guard let files = try? FileManager.default.contentsOfDirectory(atPath: dir) else { return nil }
-        for f in files.sorted() where f.lowercased().hasPrefix("dispatcher") && !f.hasSuffix(".lock") {
-            guard let d = FileManager.default.contents(atPath: dir + "/" + f) else { continue }
-            if let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
-                for k in ["mode", "state", "profile", "current"] { if let v = j[k] as? String, !v.isEmpty { return v } }
-            } else if let t = String(data: d, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                      let first = t.split(separator: "\n").first, !first.isEmpty {
-                return String(first.prefix(60))
-            }
-        }
-        return nil
+        guard let d = FileManager.default.contents(atPath: NSHomeDirectory() + "/.mantra/dispatch/state.json"),
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let m = j["mode"] as? String, !m.isEmpty else { return nil }
+        if let by = j["mode_by"] as? String, !by.isEmpty { return "\(m), set by \(by)" }
+        return m
     }
 }

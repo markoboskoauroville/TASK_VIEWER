@@ -44,7 +44,7 @@ struct TopRow: View {
 struct ViewerView: View {
     @ObservedObject var model: Model
     var body: some View {
-        let top = max(model.rows.map { $0.cores / Double(model.ncpu) }.max() ?? 0, 5)
+        let top = max(((model.rows.map { $0.cores / Double(model.ncpu) }.max() ?? 0) / 2.5).rounded(.up) * 2.5, 5)
         VStack(spacing: 0) {
             TopRow().padding(.horizontal, 14).padding(.top, 8)
             Summary(model: model).padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
@@ -52,7 +52,7 @@ struct ViewerView: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(model.rows) { r in
-                        LineView(row: r, ncpu: model.ncpu, scale: top, icon: r.appPath.map { model.icon($0) })
+                        LineView(row: r, ncpu: model.ncpu, scale: top, icon: r.appPath.map { model.icon($0) }).equatable()
                     }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 4)
@@ -83,7 +83,8 @@ struct Summary: View {
     }
 }
 
-struct LineView: View {
+struct LineView: View, Equatable {
+    static func == (a: LineView, b: LineView) -> Bool { a.row == b.row && a.ncpu == b.ncpu && a.scale == b.scale }
     let row: Row
     let ncpu: Int
     let scale: Double
@@ -106,7 +107,7 @@ struct LineView: View {
         }
         .frame(height: 28)
         .contentShape(Rectangle())
-        .help(String(format: "%@: %.0f %% of one core (Activity Monitor's way), %.1f %% of the whole Mac%@",
+        .help(row.id == "~rest" ? "Processes macOS does not let an ordinary app read one by one (WindowServer, coreaudiod and other system or other-user processes), plus very short-lived ones. This line is the total minus every line above, so the lines add up." : String(format: "%@: %.0f %% of one core (Activity Monitor's way), %.1f %% of the whole Mac%@",
                      row.name, row.cores, pct, row.procs > 1 ? ", \(row.procs) processes added up" : ""))
     }
 }
